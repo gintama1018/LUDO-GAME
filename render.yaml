@@ -10,11 +10,13 @@ services:
     region: singapore
     plan: free
     rootDir: .
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @ludo/engine build && pnpm --filter @ludo/shared build && pnpm --filter @ludo/server build
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @ludo/engine build && pnpm --filter @ludo/shared build && pnpm --filter @ludo/server build
     startCommand: node apps/server/dist/db/migrate.js && node apps/server/dist/db/seed.js && pnpm --filter @ludo/server start
     healthCheckPath: /healthz
     autoDeploy: true
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: HOST
