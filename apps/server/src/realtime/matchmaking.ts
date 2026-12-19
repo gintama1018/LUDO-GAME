@@ -47,6 +47,7 @@ export class MatchmakingService {
   private intervalHandle: NodeJS.Timeout | null = null;
   private isTicking = false;
   private stopped = false;
+  private enqueueGeneration = 0;
 
   public constructor(
     private readonly db: AppDatabase,
@@ -57,18 +58,29 @@ export class MatchmakingService {
   ) {}
 
   public start(): void {
+    if (this.stopped) return;
+    // Run one startup sweep to resume any entries persisted before a restart;
+    // when queues are empty, stay idle (zero Redis commands) until enqueue() wakes the loop.
+    void this.tick();
+  }
+
+  private ensureTimer(): void {
     if (this.intervalHandle || this.stopped) return;
     this.intervalHandle = setInterval(() => {
       void this.tick();
     }, this.timing.matchmakingTickMs);
   }
 
-  public stop(): void {
-    this.stopped = true;
+  private clearTimer(): void {
     if (this.intervalHandle) {
       clearInterval(this.intervalHandle);
       this.intervalHandle = null;
     }
+  }
+
+  public stop(): void {
+    this.stopped = true;
+    this.clearTimer();
   }
 
   private async getRecentOpponents(userId: string): Promise<string[]> {
@@ -149,6 +161,8 @@ export class MatchmakingService {
       REDIS_TTLS.QUEUE_META_SEC,
     );
     await this.redis.zadd(redisKeys.queue(mode, tier), joinedAtMs, userId);
+    this.enqueueGeneration += 1;
+    this.ensureTimer();
     return { ok: true };
   }
 
@@ -208,24 +222,36 @@ export class MatchmakingService {
   public async tick(): Promise<void> {
     if (this.stopped || this.isTicking) return;
     this.isTicking = true;
+    const genAtStart = this.enqueueGeneration;
+    let sawPending = false;
+    let sawError = false;
     try {
       for (const mode of QUICK_MATCH_MODES) {
         for (const tier of GAME_CONFIG.ALLOWED_ENTRY_FEES) {
-          await this.processQueue(mode, tier);
+          if (await this.processQueue(mode, tier)) {
+            sawPending = true;
+          }
         }
       }
     } catch (error) {
+      sawError = true;
       this.logError(error, 'Matchmaking tick error');
     } finally {
       this.isTicking = false;
     }
+
+    if (sawPending || genAtStart !== this.enqueueGeneration) {
+      this.ensureTimer();
+    } else if (!sawError) {
+      this.clearTimer();
+    }
   }
 
-  private async processQueue(mode: QuickMode, tier: number): Promise<void> {
+  private async processQueue(mode: QuickMode, tier: number): Promise<boolean> {
     const queueKey = redisKeys.queue(mode, tier);
     const needed = mode === 'QUICK_2P' ? 2 : 4;
     const rawEntries = await this.redis.zrangeWithScores(queueKey, 0, -1);
-    if (rawEntries.length === 0) return;
+    if (rawEntries.length === 0) return false;
 
     const candidates: QueueMeta[] = [];
     for (const entry of rawEntries) {
@@ -244,8 +270,9 @@ export class MatchmakingService {
       }
     }
 
-    if (candidates.length === 0) return;
+    if (candidates.length === 0) return false;
 
+    let requeued = false;
     // 1. Pair FIFO humans, preferring distinct IPs & non-recent opponents when other candidates exist.
     while (candidates.length >= needed) {
       const group =
@@ -256,7 +283,9 @@ export class MatchmakingService {
         if (idx >= 0) candidates.splice(idx, 1);
       }
 
-      await this.launchGroup(queueKey, mode, tier, group, needed);
+      if (await this.launchGroup(queueKey, mode, tier, group, needed)) {
+        requeued = true;
+      }
     }
 
     // 2. Bot fallback if the oldest waiting human exceeded botFallbackMs.
@@ -264,8 +293,12 @@ export class MatchmakingService {
     const oldest = candidates[0];
     if (oldest && nowMs - oldest.joinedAtMs >= this.timing.botFallbackMs) {
       const group = candidates.splice(0, Math.min(candidates.length, needed - 1));
-      await this.launchGroup(queueKey, mode, tier, group, needed);
+      if (await this.launchGroup(queueKey, mode, tier, group, needed)) {
+        requeued = true;
+      }
     }
+
+    return candidates.length > 0 || requeued;
   }
 
   private async launchGroup(
@@ -274,8 +307,8 @@ export class MatchmakingService {
     tier: number,
     humans: QueueMeta[],
     needed: number,
-  ): Promise<void> {
-    if (humans.length === 0) return;
+  ): Promise<boolean> {
+    if (humans.length === 0) return false;
 
     // Dequeue humans before starting match so concurrent ticks cannot double-match them.
     for (const human of humans) {
@@ -308,8 +341,10 @@ export class MatchmakingService {
         entryFee: tier,
         players,
       });
+      return false;
     } catch (error) {
       if (error instanceof LedgerError && error.code === 'INSUFFICIENT_COINS') {
+        let requeuedCount = 0;
         // Re-queue only players who still have sufficient balance.
         for (const human of humans) {
           const wallet = await getUserWallet(this.db, human.userId);
@@ -320,9 +355,10 @@ export class MatchmakingService {
               REDIS_TTLS.QUEUE_META_SEC,
             );
             await this.redis.zadd(queueKey, human.joinedAtMs, human.userId);
+            requeuedCount += 1;
           }
         }
-        return;
+        return requeuedCount > 0;
       }
       throw error;
     }

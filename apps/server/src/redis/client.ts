@@ -75,16 +75,48 @@ export function wrapRedisClient(raw: Redis): RedisCommandClient {
   };
 }
 
+function sanitizeRedisErrorMessage(message: string, secret: string): string {
+  return secret ? message.replaceAll(secret, '[REDACTED]') : message;
+}
+
 export function createRedisConnection(redisUrl: string): RedisConnection {
-  const raw = new Redis(redisUrl, {
+  const cleanedUrl = redisUrl.trim();
+  if (cleanedUrl.startsWith('redis-cli') || cleanedUrl.startsWith('REDIS_URL=')) {
+    throw new Error(
+      'Invalid REDIS_URL format: paste only the rediss://default:<password>@<host>:6379 URI without prefixes or quotes',
+    );
+  }
+  const parsed = new URL(cleanedUrl);
+  if (parsed.protocol !== 'redis:' && parsed.protocol !== 'rediss:') {
+    throw new Error(`Unsupported REDIS_URL protocol "${parsed.protocol}" (expected rediss:// or redis://)`);
+  }
+  if (parsed.hostname.endsWith('.upstash.io') && parsed.protocol !== 'rediss:') {
+    console.warn('[redis] Upstash host detected without TLS; use rediss:// (double s) instead of redis://');
+  }
+  console.info(
+    `[redis] Connecting to ${parsed.protocol}//${parsed.hostname}:${parsed.port || '6379'} (tls=${parsed.protocol === 'rediss:'})`,
+  );
+
+  const raw = new Redis(cleanedUrl, {
     maxRetriesPerRequest: 2,
-    enableReadyCheck: true,
+    connectTimeout: 5_000,
+    enableReadyCheck: false,
     lazyConnect: false,
-    retryStrategy: (times) => Math.min(times * 200, 2_000),
+    ...(parsed.protocol === 'rediss:' ? { tls: { servername: parsed.hostname } } : {}),
+    retryStrategy: (times) => Math.min(times * 250, 5_000),
   });
 
-  raw.on('error', () => {
-    // Callers handle command failures and healthcheck reporting; avoid unhandled EventEmitter crashes.
+  raw.on('ready', () => {
+    console.info('[redis] Connection ready');
+  });
+
+  let lastErrorLogMs = 0;
+  raw.on('error', (err: NodeJS.ErrnoException) => {
+    const now = Date.now();
+    if (now - lastErrorLogMs < 5_000) return;
+    lastErrorLogMs = now;
+    const safeMsg = sanitizeRedisErrorMessage(err.message || String(err), parsed.password);
+    console.error(`[redis] Error (${err.code ?? err.name}): ${safeMsg}`);
   });
 
   return {
