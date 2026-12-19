@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --color-thunder-canvas: #090612;
+  --color-thunder-card: #130D24;
+  --color-thunder-card-hover: #1B1333;
+  --color-thunder-border: #2A1D4A;
+  --color-thunder-violet: #8B5CF6;
+  --color-thunder-magenta: #EC4899;
+  --color-thunder-blue: #3B82F6;
+  --color-thunder-muted: #A7A0BD;
+  --color-board-surface: #F8FAFC;
+  --font-sans: "Plus Jakarta Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #090612;
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(139, 92, 246, 0.22), transparent 40%),
+    radial-gradient(circle at 85% 10%, rgba(236, 72, 153, 0.16), transparent 36%),
+    radial-gradient(circle at 50% 100%, rgba(59, 130, 246, 0.14), transparent 45%);
+  background-attachment: fixed;
+  min-height: 100dvh;
+  margin: 0;
+  overscroll-behavior-y: contain;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes thunder-pulse {
+  0%, 100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes dice-tumble {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-18deg) scale(1.08); }
+  50% { transform: rotate(16deg) scale(0.95); }
+  75% { transform: rotate(-10deg) scale(1.06); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes radar-ping {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.animate-thunder-pulse {
+  animation: thunder-pulse 1.15s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-dice-tumble {
+  animation: dice-tumble 0.42s ease-in-out infinite;
+}
+
+.animate-radar-ping {
+  animation: radar-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.touch-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.thunder-glow {
+  box-shadow:
+    0 0 24px rgba(139, 92, 246, 0.28),
+    0 0 48px rgba(236, 72, 153, 0.14);
+}

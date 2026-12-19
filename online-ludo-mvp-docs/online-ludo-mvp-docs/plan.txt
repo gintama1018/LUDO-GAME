@@ -1,0 +1,167 @@
+================================================================================
+ONLINE LUDO MVP — MASTER EXECUTION PLAN & ROADMAP (SENIOR EDITION)
+================================================================================
+Target Launch:   4 Weeks (Lean MVP)
+Target Load:     1,000 MAU | 50–100 Peak Concurrent Users (CCU)
+Primary Region:  India (Mobile Web — Android Chrome primary)
+Hosting Model:   Cloudflare Pages (UI) + Render Singapore (Backend/DB/Redis)
+
+--------------------------------------------------------------------------------
+1. DAY-0 NON-NEGOTIABLE BLOCKER (CLIENT SIGN-OFF)
+--------------------------------------------------------------------------------
+[!] Legal Compliance:
+    Under the Promotion and Regulation of Online Gaming Act, 2025 (effective
+    May 2026), real-money online games are banned in India (Sections 5–7 carry
+    criminal penalties and block all Indian banks/UPI/Payment Gateways).
+
+    Before Sprint 1 starts, obtain written client sign-off on ONE track:
+      Track A (India Legal): Free-to-Play Social Ludo (virtual coins, ads,
+                             cosmetic skins, VIP subscriptions — NO cash-out).
+      Track B (Overseas):    Licensed non-India jurisdiction with mandatory
+                             geo-blocking of Indian IPs + foreign PG + legal
+                             opinion.
+
+--------------------------------------------------------------------------------
+2. STRICT MVP SCOPE (WHAT WE BUILD vs. WHAT WE CUT)
+--------------------------------------------------------------------------------
+IN-SCOPE FOR V1 (SHIP ONLY THIS):
+  [x] Auth: Google Sign-In (Option A: ₹0) OR Mobile SMS OTP via MSG91 (Option B)
+  [x] Modes: 2-Player Quick Match, 4-Player Quick Match, Private Room (6-char code)
+  [x] Bot Fallback: Smart server-side bot fills lobby if no human joins in 12s
+  [x] Authoritative Ludo Engine: Server-side RNG, move validation, captures, safe tiles
+  [x] Reconnect Resilience: Mid-match rejoin via Redis state, 15s turn timer,
+      3 consecutive missed turns = auto-forfeit (or bot takeover)
+  [x] Mobile-First 2D Web Board: Fast SVG/Canvas board, smooth token hop animations,
+      clear legal-move highlights, tap-to-move UX
+  [x] Immutable Coin/Purchase Ledger: Double-entry PostgreSQL ledger + match history
+  [x] Minimal Admin Panel: Live active rooms count, match log lookup, ban/unban user
+
+EXPLICITLY CUT FROM V1 (DO NOT BUILD YET):
+  [-] Tournaments, brackets, and multi-round leagues
+  [-] Voice chat, open text chat (quick pre-set emoji reactions only in v1.1)
+  [-] 3D WebGL / Unity / heavy animations
+  [-] Referral trees, affiliate dashboards, complex loyalty tiers
+  [-] Microservices, Kubernetes, multi-region clusters, AWS ALB, staging server
+  [-] Native Android/iOS builds (ship PWA mobile web first)
+
+--------------------------------------------------------------------------------
+3. LEAN OPEN-SOURCE + RENDER TECH STACK
+--------------------------------------------------------------------------------
+Monorepo Structure (pnpm workspaces + Turborepo):
+  /apps/web         -> React 19 + TypeScript + Vite + Tailwind CSS + Zustand
+                       Board Rendering: Crisp SVG / HTML5 Canvas (zero heavy game libs)
+                       Hosting: Cloudflare Pages (₹0/mo, unlimited bandwidth)
+  /apps/server      -> Node.js 22 LTS + TypeScript + Fastify + Socket.IO v4
+                       Validation: Zod | ORM: Drizzle ORM (type-safe, low overhead)
+                       Hosting: Render Web Service (Singapore region, 60-90ms India ping)
+  /packages/engine  -> Pure TypeScript deterministic Ludo rules & FSM (0 external deps)
+                       Shared types between frontend and backend; 100% unit-tested (Vitest)
+  /packages/shared  -> Shared Zod schemas, Socket event contracts, error codes
+
+Infrastructure Services:
+  - Primary DB:     Render Managed PostgreSQL (Basic + 5 GB disk)
+  - Hot State:      Upstash Redis (Option A) or Render Key Value Redis (Option B)
+  - Edge/Security:  Cloudflare DNS + Free WAF + Bot/Rate Rules + Automatic HTTPS/WSS
+  - Monitoring:     Sentry (Free Tier) + UptimeRobot / Better Stack (Free Tier)
+  - Logging:        Pino structured JSON logs (redacting PII/tokens)
+
+--------------------------------------------------------------------------------
+4. LEAN RENDER INFRASTRUCTURE BUDGET (INR — APPROX ₹92/USD)
+--------------------------------------------------------------------------------
+Option A: Ultra-Lean Launch (Google Sign-In, Render Starter 512MB, Upstash Redis)
+  - One-Time Setup:      ₹1,200  (Domain .in/.com for 1 year)
+  - Monthly Recurring:   ₹1,634  (Render ₹644 + Postgres ₹690 + Upstash ₹300)
+  - Month 1 Cash Needed: ₹2,834
+  - 6-Month Total:       ₹11,004
+
+Option B: Smooth Launch (SMS OTP, Render Standard 2GB RAM, Dedicated Render Redis)
+  - One-Time Setup:      ₹7,100  (Domain ₹1,200 + TRAI DLT ₹5,900 incl. GST)
+  - Monthly Recurring:   ₹4,500  (Render ₹2,300 + Postgres ₹690 + Redis ₹920 + MSG91 ₹590)
+  - Month 1 Cash Needed: ₹11,600
+  - 6-Month Total:       ₹34,100
+
+Note: Third-party infra only. Engineering fees, legal fees, and optional Razorpay/
+      Cashfree F2P PG MDR (~2% cards, 0% UPI) are outside fixed infra costs.
+
+--------------------------------------------------------------------------------
+5. 4-WEEK SPRINT EXECUTION ROADMAP
+--------------------------------------------------------------------------------
+WEEK 1: CORE ENGINE + FOUNDATION (ZERO UI FLUFF)
+  Day 1-2: Initialize pnpm monorepo, ESLint/Prettier, Drizzle + PostgreSQL schema,
+           Redis client wrapper, healthcheck endpoint, Render Blueprint (render.yaml).
+  Day 3-5: Build pure TypeScript `packages/engine`:
+           - Board coordinate math (52-tile track + 4x6 home columns + safe squares)
+           - Dice RNG interface (seeded for tests, crypto.randomInt in prod)
+           - Legal move calculator, capture logic, triple-6 rule, exact-home entry
+           - Write 25+ Vitest unit tests covering every edge case (100% branch coverage).
+  Day 6-7: Implement Auth (Google OAuth / JWT httpOnly cookie + short-lived Socket token)
+           and Double-Entry Ledger service with PostgreSQL row locking.
+  >> Week 1 Exit Gate: `pnpm test` passes 100%; can simulate 1,000 full random 4P games
+     in <2 seconds with zero stuck states or invariant violations.
+
+WEEK 2: REAL-TIME MULTIPLAYER SERVER & MATCHMAKING
+  Day 8-9:  Build Socket.IO gateway with JWT handshake auth, per-socket rate limiting,
+            and structured room lifecycle manager.
+  Day 10-11: Implement Redis-backed Hot Match State (`match:{id}:state`), authoritative
+             turn timer loop, disconnect grace window, and instant state hydration on rejoin.
+  Day 12-13: Build Quick Match FIFO queues (2P/4P) with 12s bot fallback + Private Room
+             6-character code flow (create, join, host start, room TTL expiry).
+  Day 14:    Match finalization pipeline: atomic match result write to PostgreSQL +
+             ledger reward/entry settlement + Redis cleanup.
+  >> Week 2 Exit Gate: Two headless CLI test bots play full matches, survive forced
+     socket disconnects + server restart, and settle cleanly in PostgreSQL.
+
+WEEK 3: MOBILE-FIRST WEB CLIENT & GAME BOARD UI
+  Day 15-16: Auth screen, Home/Lobby screen, Coin Balance header, Quick Match queue modal,
+             Private Room Create/Join modal with WhatsApp/copy-link sharing.
+  Day 17-19: Interactive 2D Ludo Board component (responsive 360px-430px portrait):
+             - Crisp SVG board with 4 quadrants, star safe zones, home triangles
+             - Server-synced dice roll animation & turn countdown ring around active avatar
+             - Glowing pulse on movable tokens; auto-move if only 1 legal move
+             - Smooth step-by-step hop animation + capture sound/vibration feedback
+  Day 20-21: Reconnecting banner overlay, Match Result screen (rematch / home),
+             Match History & Ledger screen, Profile/Settings, Minimal Admin Dashboard.
+  >> Week 3 Exit Gate: End-to-end playable game on real mid-range Android phones over 4G.
+
+WEEK 4: HARDENING, CHAOS TESTING & LAUNCH
+  Day 22-23: Network chaos testing on mobile (airplane mode toggle, switching Wi-Fi -> 4G,
+             backgrounding browser tab for 20s, double-tapping roll/move rapidly).
+  Day 24:    Security hardening: CORS lockdown, Cloudflare WAF rate limits, Helmet headers,
+             WebSocket payload Zod validation, anti-bot/multi-tab lock check.
+  Day 25-26: Load testing (simulate 100 concurrent players = 25 active 4P rooms using
+             k6/Artillery against Render Singapore) — verify RAM <70%, p95 latency <150ms.
+  Day 27:    Deploy production to Cloudflare Pages + Render; configure Sentry alerts,
+             UptimeRobot pings, automated daily Postgres backup verification.
+  Day 28:    Closed beta with 15-20 real friends/testers -> fix top P0 bugs -> Go Live.
+
+--------------------------------------------------------------------------------
+6. TOP TECHNICAL RISKS & MITIGATIONS
+--------------------------------------------------------------------------------
+1. Risk: Render deploy restarts container and drops live Socket.IO connections.
+   Fix:  Keep zero authoritative state only in Node RAM. Write every turn mutation to
+         Redis immediately; on reconnect, client sends `match:sync` and resumes seamlessly.
+2. Risk: Double-click or race condition credits/debits coins twice.
+   Fix:  Unique `idempotency_key` constraint on `ledger_entries` + PostgreSQL transaction
+         with `SELECT ... FOR UPDATE` on `wallet_accounts`.
+3. Risk: Empty lobbies kill day-1 retention (players wait 30s and leave).
+   Fix:  Server-side realistic bot fallback after 10–12 seconds in Quick Match queues
+         (transparently labeled as Practice/Bot or clearly governed by client policy).
+4. Risk: Client-side tampering (DevTools modifying dice or move packets).
+   Fix:  Server ignores all client coordinates; client only sends `{ matchId, tokenIndex }`
+         and server validates against its own Redis state.
+5. Risk: Mobile browser throttles JS timers when user switches to WhatsApp.
+   Fix:  Server owns the authoritative countdown (`turnExpiresAt` Unix ms timestamp).
+         Client computes remaining time from server clock offset on every focus/sync event.
+
+--------------------------------------------------------------------------------
+7. PRE-LAUNCH GO-LIVE CHECKLIST
+--------------------------------------------------------------------------------
+[ ] HTTPS & WSS enforced end-to-end; origin Render URL hidden behind custom domain/CF
+[ ] All secrets rotated & stored in Render Environment Variables (never in Git)
+[ ] PostgreSQL daily automated backups verified + restore tested once
+[ ] Rate limits active: Auth (5 req/min/IP), Dice/Move (3 events/sec/socket), Room Create (5/min)
+[ ] Sentry capturing both frontend React errors and backend unhandled rejections
+[ ] Graceful SIGTERM handler drains/persists timers cleanly on Render deploy
+[ ] Privacy Policy, Terms of Service, Fair Play & 18+/Age-Gate copy published on site
+[ ] Admin panel protected by role-based auth + allowlisted admin emails
+================================================================================

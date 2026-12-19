@@ -1,0 +1,61 @@
+# Render Blueprint for Ludo Thunder MVP (₹0 Free Beta Track)
+# Uses: Render Free Web Service (Singapore) + Neon/Supabase Free Postgres + Upstash Free Redis
+# Note: Free Web Services sleep after ~15m idle and do NOT support preDeployCommand,
+# so idempotent migrate.js + seed.js run automatically in startCommand.
+
+services:
+  - type: web
+    name: ludo-thunder-api
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: .
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @ludo/engine build && pnpm --filter @ludo/shared build && pnpm --filter @ludo/server build
+    startCommand: node apps/server/dist/db/migrate.js && node apps/server/dist/db/seed.js && pnpm --filter @ludo/server start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: LOG_LEVEL
+        value: info
+      - key: COOKIE_NAME
+        value: lt_session
+      - key: COOKIE_DOMAIN
+        sync: false # Leave blank when using *.pages.dev + *.onrender.com
+      - key: COOKIE_SAME_SITE
+        value: none # Required for cross-domain *.pages.dev -> *.onrender.com cookies (forces Secure=true)
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ENABLE_DEV_AUTH
+        value: "false"
+      - key: DEV_EMBEDDED_STORES
+        value: "false"
+      - key: JWT_ISSUER
+        value: ludo-thunder
+      - key: JWT_AUDIENCE
+        value: ludo-thunder-web
+      - key: JWT_SESSION_SECRET
+        generateValue: true
+      - key: JWT_SOCKET_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # Neon or Supabase Free PostgreSQL 16 connection string (Singapore, sslmode=require)
+      - key: REDIS_URL
+        sync: false # Upstash Free Redis TLS URL (rediss://..., Singapore ap-southeast-1)
+      - key: CORS_ORIGINS
+        sync: false # Exact Cloudflare Pages URL, e.g. https://ludo-thunder.pages.dev
+      - key: PUBLIC_APP_URL
+        sync: false # Exact Cloudflare Pages URL, e.g. https://ludo-thunder.pages.dev
+      - key: GOOGLE_CLIENT_ID
+        sync: false # Google OAuth 2.0 Web Client ID
+      - key: ADMIN_EMAILS
+        sync: false # Comma-separated lowercase Google emails allowed into /api/v1/admin/*
+      - key: SENTRY_DSN
+        sync: false # Optional; leave blank to disable
+      - key: EDGE_ORIGIN_SECRET
+        sync: false # Optional until custom domain + Cloudflare Transform Rule are attached

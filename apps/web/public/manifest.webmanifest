@@ -1,0 +1,19 @@
+{
+  "name": "Ludo Thunder",
+  "short_name": "Ludo Thunder",
+  "description": "Real-time free-to-play online social Ludo arena.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#090612",
+  "background_color": "#090612",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
